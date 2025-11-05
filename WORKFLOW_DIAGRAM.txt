@@ -1,0 +1,300 @@
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║         MFPA (MuleSoft Code Fingerprint Analyzer) - Workflow Diagram         ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+                           ┌─────────────────────────┐
+                           │   Your Mule Project     │
+                           │  (XML Config Files)     │
+                           └──────────┬──────────────┘
+                                      │
+                                      ▼
+                    ┌─────────────────────────────────────┐
+                    │  Maven Build: mvn clean package     │
+                    │  or Web Interface Upload            │
+                    └─────────────┬───────────────────────┘
+                                  │
+                                  ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  MuleSoftCodeFingerprintAnalyzerMojo.java (Maven Plugin)     ║
+        ║  - Reads configuration (codeReview=true)                     ║
+        ║  - Loads rules path (default or custom)                      ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                                  │
+                                  ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  CodeReviewExecutor.java                                      ║
+        ║  - Orchestrates the analysis                                  ║
+        ║  - Delegates to MfpaService                                   ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                                  │
+                                  ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  MfpaService.java                                             ║
+        ║  - Creates CodeReview object                                  ║
+        ║  - Calls MfpaCodeReviewService                                ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                                  │
+                                  ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  MfpaCodeReviewService.java - CORE ANALYSIS ENGINE            ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                                  │
+        ┌─────────────────────────┼─────────────────────────┐
+        │                         │                         │
+        ▼                         ▼                         ▼
+┌───────────────┐     ┌──────────────────┐     ┌──────────────────┐
+│  STEP 1       │     │  STEP 2          │     │  STEP 3          │
+│  Scan Files   │     │  Enhance XML     │     │  Load Rules      │
+└───────────────┘     └──────────────────┘     └──────────────────┘
+        │                         │                         │
+        ▼                         ▼                         ▼
+┌───────────────────────────────────────────────────────────────────┐
+│  Find all XML files in:                                           │
+│  - src/main/mule/*.xml                                            │
+│  - src/main/app/*.xml                                             │
+│  - src/main/resources/*.xml (if contains <mule>)                  │
+│  - pom.xml, log4j2.xml                                            │
+│  Exclude: target/, application-types.xml                          │
+└─────────────────────────────┬─────────────────────────────────────┘
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  XmlEnhancerWithLineNumbers.java (Saxon Extension)            ║
+        ║  - Uses SAX Parser with Locator                               ║
+        ║  - Adds @codeReviewLocation="line:column" to every element   ║
+        ║  - Adds @muleAppName, @muleFileName, @muleFilePath           ║
+        ║  - Returns enhanced XML string                                ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+                ┌─────────────────────────────┐
+                │  Enhanced XML Example:      │
+                │  <flow muleAppName="myapp"  │
+                │        muleFileName="api.xml"│
+                │        codeReviewLocation=   │
+                │        "45:12">              │
+                └─────────────────────────────┘
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  Load Rules (JAXB Unmarshalling)                              ║
+        ║  - Reads mfpa-plugin-default-codereview-rules.xml            ║
+        ║  - Or custom rules from codeReviewRulesPath                  ║
+        ║  - Validates XML schema                                       ║
+        ║  - Parses to MfpaCodeReviewRules Java object                 ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  Transform Rules to XQuery                                    ║
+        ║  - For each <rule> in XML                                     ║
+        ║  - Extract <ruleLogic> (contains XQuery)                      ║
+        ║  - Inject into CodeReview_Main.xquery template               ║
+        ║  - Replace ^replaceXQueryRule^ placeholder                    ║
+        ║  - Replace ^replaceDirectoryPath^ with actual path            ║
+        ║  - Add severity attribute to <ruleResult>                     ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+                ┌─────────────────────────────┐
+                │  Combined XQuery Structure: │
+                │                             │
+                │  1. Scan all XML files      │
+                │  2. Enhance with line #s    │
+                │  3. Rule 1 logic            │
+                │  4. Rule 2 logic            │
+                │  5. ...                     │
+                │  6. Rule 26 logic           │
+                │  7. Return violations       │
+                └─────────────────────────────┘
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  XQueryExecutor.java                                          ║
+        ║  - Creates Saxon Processor                                    ║
+        ║  - Registers extension function (enhanceWithLineNumbers)      ║
+        ║  - Compiles XQuery                                            ║
+        ║  - Executes against enhanced XML                              ║
+        ║  - Returns XdmValue (Saxon result)                            ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+                ┌─────────────────────────────┐
+                │  XQuery Execution Output:   │
+                │  <mfpaCodeReviewResult>     │
+                │    <ruleResult              │
+                │      severity="CRITICAL"    │
+                │      ruleName="..."         │
+                │      lineAndColumnNumber=   │
+                │      "45:12"                │
+                │      muleFileName="..."     │
+                │      muleFilePath="...">    │
+                │      <suggestedFix>...</>   │
+                │    </ruleResult>            │
+                │    ...                      │
+                │  </mfpaCodeReviewResult>    │
+                └─────────────────────────────┘
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  Convert XML to JSON                                          ║
+        ║  - Uses org.json.XML.toJSONObject()                          ║
+        ║  - Pretty print with 4-space indent                          ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  Generate Summary Statistics                                  ║
+        ║  - Count violations by severity (CRITICAL, WARNING)           ║
+        ║  - Count violations by rule name                              ║
+        ║  - Count violations by file                                   ║
+        ║  - Uses CodeReview_RulesResultSummary.xquery                 ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  CodeReviewExecutor.java - Generate Reports                   ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+        ┌─────────────────────┼─────────────────────┐
+        │                     │                     │
+        ▼                     ▼                     ▼
+┌─────────────┐     ┌─────────────┐     ┌──────────────┐
+│ JSON Report │     │ HTML Report │     │Console Output│
+└─────────────┘     └─────────────┘     └──────────────┘
+        │                     │                     │
+        ▼                     ▼                     ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  target/mfpa-reports/codereview/                                    │
+│  ├── codereview.json         (structured data)                      │
+│  ├── codereview.html         (interactive report)                   │
+│  ├── css/                    (Bootstrap, DataTables)               │
+│  ├── js/                     (jQuery, Chart.js)                    │
+│  └── images/                 (MuleSoft branding)                   │
+└─────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║  Build Decision                                               ║
+        ║  - If report contains "CRITICAL"                              ║
+        ║    → throw RuntimeException                                   ║
+        ║    → Maven build FAILS ❌                                     ║
+        ║  - Else                                                       ║
+        ║    → Maven build SUCCESS ✅                                   ║
+        ╚═══════════════════════════════════════════════════════════════╝
+                              │
+                              ▼
+                    ┌─────────────────┐
+                    │  Developer sees:│
+                    │                 │
+                    │  ❌ BUILD FAIL  │
+                    │  or             │
+                    │  ✅ BUILD SUCCESS│
+                    └─────────────────┘
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                              KEY COMPONENTS
+═══════════════════════════════════════════════════════════════════════════════
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│  JAVA LAYER - Integration & Orchestration                                │
+├───────────────────────────────────────────────────────────────────────────┤
+│  • Maven Plugin API     → Build integration                               │
+│  • Spring Boot          → Web interface                                   │
+│  • JAXB                 → XML to Java object mapping                      │
+│  • SAX Parser           → Line number tracking                            │
+│  • File I/O             → Reading/writing reports                         │
+└───────────────────────────────────────────────────────────────────────────┘
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│  XQUERY LAYER - Analysis & Pattern Matching                              │
+├───────────────────────────────────────────────────────────────────────────┤
+│  • Saxon-HE             → XQuery 3.1 processor                            │
+│  • Custom Extension     → mfpa:enhanceWithLineNumbers()                   │
+│  • XQuery Templates     → Reusable analysis patterns                      │
+│  • 26 Rules             → Business logic in XQuery                        │
+└───────────────────────────────────────────────────────────────────────────┘
+
+┌───────────────────────────────────────────────────────────────────────────┐
+│  REPORTING LAYER - Visualization & Output                                │
+├───────────────────────────────────────────────────────────────────────────┤
+│  • JSON                 → Machine-readable                                │
+│  • HTML + Bootstrap     → Human-readable                                  │
+│  • Chart.js             → Visual analytics                                │
+│  • DataTables           → Interactive filtering                           │
+│  • Console              → CI/CD integration                               │
+└───────────────────────────────────────────────────────────────────────────┘
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                            DATA FLOW EXAMPLE
+═══════════════════════════════════════════════════════════════════════════════
+
+INPUT: global.xml (line 45)
+┌──────────────────────────────────────────────┐
+│ <db:config name="DB_Config">                │
+│   <db:mysql-connection                       │
+│     host="localhost"                         │
+│     password="admin123"/>                    │
+│ </db:config>                                 │
+└──────────────────────────────────────────────┘
+                  │
+                  ▼ (SAX Parser adds locations)
+┌──────────────────────────────────────────────┐
+│ <db:config name="DB_Config"                 │
+│            muleAppName="my-app"              │
+│            muleFileName="global.xml"         │
+│            codeReviewLocation="45:3">        │
+│   <db:mysql-connection                       │
+│     host="localhost"                         │
+│     password="admin123"                      │
+│     codeReviewLocation="46:5"/>              │
+│ </db:config>                                 │
+└──────────────────────────────────────────────┘
+                  │
+                  ▼ (XQuery analyzes)
+┌──────────────────────────────────────────────┐
+│ Rule: anyPasswordAttributeShouldBeSecured    │
+│ XQuery: for $node in //@password             │
+│         where not(starts-with($node, '${'))  │
+│         return <violation>...</violation>    │
+└──────────────────────────────────────────────┘
+                  │
+                  ▼ (Generates result)
+┌──────────────────────────────────────────────┐
+│ {                                            │
+│   "ruleName": "anyPasswordAttributeShouldBe  │
+│                Secured",                     │
+│   "severity": "CRITICAL",                    │
+│   "lineAndColumnNumber": "46:5",             │
+│   "muleFileName": "global.xml",              │
+│   "suggestedFix": "@password = 'admin123'    │
+│                    should be encrypted"      │
+│ }                                            │
+└──────────────────────────────────────────────┘
+                  │
+                  ▼ (Displayed in report)
+┌──────────────────────────────────────────────┐
+│ ❌ CRITICAL                                  │
+│ File: global.xml (line 46)                   │
+│ Rule: anyPasswordAttributeShouldBeSecured    │
+│ Fix: Use ${secure::db.password} instead     │
+└──────────────────────────────────────────────┘
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                              BENEFITS
+═══════════════════════════════════════════════════════════════════════════════
+
+✅ Catches issues BEFORE code review
+✅ Enforces best practices automatically  
+✅ Precise error locations (line:column)
+✅ Beautiful, actionable reports
+✅ Fails builds to prevent bad deployments
+✅ Extensible with custom rules
+✅ Multiple interfaces (CLI + Web)
+✅ MuleSoft-specific knowledge built-in
+
+═══════════════════════════════════════════════════════════════════════════════
+

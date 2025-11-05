@@ -1,0 +1,41 @@
+# Extracted directories (can be regenerated from JAR/WAR)
+extracted_jar/
+extracted_war/
+
+# Build tools
+.mvn/
+target/
+build/
+out/
+
+# IDE files
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+*.iws
+*.ipr
+
+# OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# Keep the important files:
+# - Original JAR and WAR files
+# - Decompiled source code
+# - Documentation
+# - Rules XML
+# - CFR decompiler
+
